@@ -1,0 +1,306 @@
+'use client'
+import { useState, useEffect, useCallback } from 'react'
+import { RefreshCw } from 'lucide-react'
+import { VideoCard, type VideoCardData } from '@/components/VideoCard'
+import { ChannelCard, type ChannelBlowUpData } from '@/components/ChannelCard'
+import { TopicCard, type TopicCardData } from '@/components/TopicCard'
+import { ChannelTable, type ChannelRow } from '@/components/ChannelTable'
+import { StatsBar } from '@/components/StatsBar'
+import { BlowingUpBanner } from '@/components/BlowingUpBanner'
+import { useRouter } from 'next/navigation'
+
+type Tab = 'blowingup' | 'trending' | 'outperforming' | 'recent' | 'channels'
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'blowingup', label: '🚀 Blowing Up' },
+  { id: 'trending', label: '🔥 Trending Topics' },
+  { id: 'outperforming', label: '📈 Outperforming' },
+  { id: 'recent', label: '🆕 Recent Uploads' },
+  { id: 'channels', label: '⚙️ Channel Manager' },
+]
+
+export default function DashboardPage() {
+  const router = useRouter()
+  const [activeTab, setActiveTab] = useState<Tab>('blowingup')
+  const [syncing, setSyncing] = useState(false)
+  const [syncMsg, setSyncMsg] = useState('')
+
+  // Per-tab data
+  const [blowingUp, setBlowingUp] = useState<ChannelBlowUpData[]>([])
+  const [trending, setTrending] = useState<TopicCardData[]>([])
+  const [outperforming, setOutperforming] = useState<VideoCardData[]>([])
+  const [recent, setRecent] = useState<VideoCardData[]>([])
+  const [channels, setChannels] = useState<ChannelRow[]>([])
+  const [loading, setLoading] = useState(false)
+  const [outperformingDays, setOutperformingDays] = useState<number | null>(30)
+
+  const fetchTab = useCallback(async (tab: Tab) => {
+    setLoading(true)
+    try {
+      switch (tab) {
+        case 'blowingup': {
+          const res = await fetch('/api/channels?blowing_up=true')
+          const d = await res.json()
+          setBlowingUp(Array.isArray(d) ? d : [])
+          break
+        }
+        case 'trending': {
+          const res = await fetch('/api/topics')
+          const d = await res.json()
+          setTrending(Array.isArray(d) ? d : [])
+          break
+        }
+        case 'outperforming': {
+          const recentParam = outperformingDays ? `&recent=${outperformingDays * 24}` : ''
+          const res = await fetch(`/api/videos?limit=50${recentParam}`)
+          const d = await res.json()
+          setOutperforming(Array.isArray(d) ? d : [])
+          break
+        }
+        case 'recent': {
+          const res = await fetch('/api/videos?recent=24&limit=50')
+          const d = await res.json()
+          setRecent(Array.isArray(d) ? d : [])
+          break
+        }
+        case 'channels': {
+          const res = await fetch('/api/channels')
+          const d = await res.json()
+          setChannels(Array.isArray(d) ? d : [])
+          break
+        }
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [outperformingDays])
+
+  useEffect(() => {
+    fetchTab(activeTab)
+  }, [activeTab, fetchTab])
+
+  useEffect(() => {
+    if (activeTab === 'outperforming') fetchTab('outperforming')
+  }, [outperformingDays])
+
+  async function handleSync() {
+    setSyncing(true)
+    setSyncMsg('')
+    try {
+      const res = await fetch('/api/sync', { method: 'POST' })
+      const data = await res.json()
+      setSyncMsg(data.ok ? '✅ Sync complete' : `❌ ${data.message}`)
+      fetchTab(activeTab)
+    } finally {
+      setSyncing(false)
+      setTimeout(() => setSyncMsg(''), 4000)
+    }
+  }
+
+  async function handleAddChannel(urlOrId: string) {
+    const res = await fetch('/api/channels', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url_or_id: urlOrId }),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? 'Failed to add channel')
+    fetchTab('channels')
+  }
+
+  async function handleDeleteChannel(channelId: string) {
+    if (!confirm('Remove this channel?')) return
+    await fetch(`/api/channels/${channelId}`, { method: 'DELETE' })
+    fetchTab('channels')
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-900 text-slate-100">
+      {/* Header */}
+      <div className="border-b border-slate-800 px-6 py-4">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
+          <div>
+            <h1 className="text-xl font-bold text-white">VibeCoding Tracker</h1>
+            <p className="text-xs text-slate-500 mt-0.5">YouTube niche intelligence dashboard</p>
+          </div>
+          <div className="flex items-center gap-3">
+            {syncMsg && <span className="text-sm text-slate-300">{syncMsg}</span>}
+            <button
+              onClick={handleSync}
+              disabled={syncing}
+              className="flex items-center gap-2 px-4 py-2 bg-slate-700 hover:bg-slate-600
+                text-slate-200 rounded-lg text-sm font-medium transition-colors
+                disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <RefreshCw size={14} className={syncing ? 'animate-spin' : ''} />
+              {syncing ? 'Syncing…' : 'Sync Now'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Stats bar */}
+      <StatsBar />
+
+      {/* Tabs */}
+      <div className="border-b border-slate-800 px-6">
+        <div className="max-w-7xl mx-auto flex gap-1">
+          {TABS.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-4 py-3 text-sm font-medium transition-colors border-b-2 -mb-px
+                ${activeTab === tab.id
+                  ? 'border-blue-500 text-white'
+                  : 'border-transparent text-slate-400 hover:text-slate-200'
+                }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Tab content */}
+      <div className="max-w-7xl mx-auto px-6 py-6">
+        {loading && (
+          <p className="text-slate-500 text-sm mb-4">Loading…</p>
+        )}
+
+        {/* ── Blowing Up ── */}
+        {activeTab === 'blowingup' && (
+          <div>
+            <BlowingUpBanner count={blowingUp.length} />
+            <h2 className="text-lg font-semibold mb-4">
+              Channels Blowing Up
+              <span className="ml-2 text-sm text-slate-500 font-normal">
+                — ranked by blow-up score
+              </span>
+            </h2>
+            {!loading && blowingUp.length === 0 && (
+              <p className="text-slate-500 text-sm">
+                No channels currently blowing up. Run a sync to check.
+              </p>
+            )}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {blowingUp.map((ch) => (
+                <ChannelCard key={ch.channel_id} channel={ch} />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ── Trending Topics ── */}
+        {activeTab === 'trending' && (
+          <div>
+            <h2 className="text-lg font-semibold mb-4">
+              Trending Topics
+              <span className="ml-2 text-sm text-slate-500 font-normal">
+                — ranked by topic score
+              </span>
+            </h2>
+            {!loading && trending.length === 0 && (
+              <p className="text-slate-500 text-sm">
+                No trending topics yet. Topics appear after topics are extracted and scored.
+              </p>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              {trending.map((t, i) => (
+                <TopicCard
+                  key={i}
+                  topic={t}
+                  onClick={() => router.push(`/topics/${t.topic_id}`)}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ── Outperforming ── */}
+        {activeTab === 'outperforming' && (
+          <div>
+            <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
+              <h2 className="text-lg font-semibold">
+                Outperforming Videos
+                <span className="ml-2 text-sm text-slate-500 font-normal">
+                  — VIRAL → HOT → ABOVE AVG, sorted by ratio
+                </span>
+              </h2>
+              <div className="flex items-center gap-1 text-sm">
+                {([7, 30, 90, null] as (number | null)[]).map((d) => (
+                  <button
+                    key={String(d)}
+                    onClick={() => setOutperformingDays(d)}
+                    className={`px-3 py-1 rounded-md transition-colors ${
+                      outperformingDays === d
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
+                    }`}
+                  >
+                    {d ? `${d}d` : 'All time'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {!loading && outperforming.length === 0 && (
+              <p className="text-slate-500 text-sm">
+                No scored videos yet. Run a sync first.
+              </p>
+            )}
+            <div className="flex flex-col gap-2">
+              {outperforming.map((v) => (
+                <VideoCard key={v.video_id} video={v} />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ── Recent Uploads ── */}
+        {activeTab === 'recent' && (
+          <div>
+            <h2 className="text-lg font-semibold mb-4">
+              Recent Uploads
+              <span className="ml-2 text-sm text-slate-500 font-normal">
+                — last 24h, newest first
+              </span>
+            </h2>
+            {!loading && recent.length === 0 && (
+              <p className="text-slate-500 text-sm">
+                No uploads in the last 24h. Run a sync to check.
+              </p>
+            )}
+            <div className="flex flex-col gap-2">
+              {recent
+                .sort(
+                  (a, b) =>
+                    new Date(b.published_at ?? 0).getTime() -
+                    new Date(a.published_at ?? 0).getTime()
+                )
+                .map((v) => (
+                  <VideoCard key={v.video_id} video={v} />
+                ))}
+            </div>
+          </div>
+        )}
+
+        {/* ── Channel Manager ── */}
+        {activeTab === 'channels' && (
+          <div>
+            <h2 className="text-lg font-semibold mb-4">
+              Channel Manager
+              <span className="ml-2 text-sm text-slate-500 font-normal">
+                — {channels.filter((c) => c.is_active).length} active channels
+              </span>
+            </h2>
+            <ChannelTable
+              channels={channels.filter((c) => c.is_active)}
+              onDelete={handleDeleteChannel}
+              onAdd={handleAddChannel}
+              loading={loading}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

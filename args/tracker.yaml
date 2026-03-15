@@ -1,0 +1,74 @@
+# ============================================================
+# args/tracker.yaml
+# YouTube Vibe Coding Tracker — Behavior Settings
+# Change values here to tune behavior. Never edit lib/ for this.
+# ============================================================
+
+# --- Sync Settings ---
+sync:
+  interval_hours: 6                  # How often cron runs
+  videos_per_channel: 10             # How many recent videos to fetch per channel
+  new_video_exclusion_hours: 48      # Exclude videos newer than this from avg baseline
+  min_videos_for_scoring: 3          # Min videos before ratio calculations run
+
+# --- Video Performance Thresholds ---
+performance:
+  viral_threshold: 10.0              # performance_ratio >= this → VIRAL tier
+  hot_threshold: 3.0                 # performance_ratio >= this → HOT tier
+  above_avg_threshold: 1.5           # performance_ratio >= this → ABOVE_AVG tier
+
+# --- Channel Blow Up Detection ---
+blowup:
+  sub_growth_rate_threshold: 5.0     # % subscriber growth in 6h to trigger Signal A
+  growing_rate_threshold: 2.0        # % growth = GROWING (below blow-up, above normal)
+  viral_video_max_age_days: 7        # Viral video must be this fresh to count for Signal B
+  min_snapshots_required: 3          # Min channel_snapshots before blow-up fires
+  blow_up_score_sub_weight: 0.6      # Weight for sub growth rate in blow_up_score
+  blow_up_score_ratio_weight: 0.4    # Weight for performance ratio in blow_up_score
+  alert_dedup_hours: 24              # Don't re-alert same channel within this window
+
+# --- Upload Frequency Classification ---
+upload_frequency:
+  consistent_max_days: 7             # <= this → CONSISTENT
+  slowing_max_days: 21               # <= this → SLOWING (above consistent)
+  quiet_max_days: 90                 # <= this → GOING_QUIET (above slowing)
+  dead_threshold_days: 90            # > this → DEAD, set is_active = false
+
+# --- Engagement Rate Thresholds ---
+engagement:
+  high_threshold: 4.0                # engagement_rate % >= this → HIGH
+  good_threshold: 2.0                # engagement_rate % >= this → GOOD
+  low_threshold: 0.5                 # engagement_rate % >= this → LOW
+                                     # below low_threshold → DEAD
+
+# --- Topic Trending Detection ---
+topics:
+  rolling_window_days: 7             # Days to look back for topic aggregation
+  min_channels_for_trending: 3       # Topic must appear on >= this many channels
+  trending_score_threshold: 10.0     # topic_score >= this → is_trending = TRUE
+  score_channel_weight: 3.0          # Multiplier for channel_count in topic_score
+  score_ratio_weight: 2.0            # Multiplier for avg_performance_ratio in topic_score
+  score_views_weight: 1.0            # Multiplier for LOG(total_views) in topic_score
+  max_topics_per_video: 4            # Claude extracts at most this many topics per title
+  alert_dedup_hours: 48              # Don't re-alert same topic within this window
+  min_snapshots_for_alert: 2         # Min topic_snapshots before trending alert fires
+
+# --- Gemini API Settings ---
+claude:
+  model: "gemini-2.0-flash"          # Model for topic extraction
+  max_titles_per_batch: 200          # Max video titles per single Gemini API call
+  max_tokens: 4096                   # Max tokens for extraction response
+  hardprompt_file: "hardprompts/topic_extraction.md"
+
+# --- YouTube API Settings ---
+youtube:
+  quota_daily_limit: 10000           # Daily unit limit
+  quota_warning_threshold: 8000      # Log warning when usage exceeds this
+  batch_size: 50                     # Max video IDs per videos.list call
+
+# --- Dashboard Display ---
+dashboard:
+  recent_uploads_hours: 24           # "Recent uploads" window in hours
+  max_blowup_channels_shown: 20      # Max channels in Blowing Up tab
+  max_trending_topics_shown: 15      # Max topics in Trending Topics tab
+  max_outperforming_videos_shown: 50 # Max videos in Outperforming tab
