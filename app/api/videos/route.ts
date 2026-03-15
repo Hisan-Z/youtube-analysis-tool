@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
 import { loadArgs } from '@/lib/config'
+import { getAuthUserId } from '@/lib/supabase-server'
 
 // GET /api/videos — videos with optional filters, sorted by performance_ratio DESC
 // Query params:
@@ -9,6 +10,9 @@ import { loadArgs } from '@/lib/config'
 //   recent      — only videos from last N hours (e.g. recent=24)
 //   limit       — max results (default from args.dashboard)
 export async function GET(req: NextRequest) {
+  const userId = await getAuthUserId()
+  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
   const args = loadArgs()
   const { searchParams } = req.nextUrl
 
@@ -28,6 +32,7 @@ export async function GET(req: NextRequest) {
       channels (channel_name, handle, thumbnail_url)
     `
     )
+    .eq('user_id', userId)
     .not('performance_ratio', 'is', null)
     .order('performance_ratio', { ascending: false })
     .limit(limit)

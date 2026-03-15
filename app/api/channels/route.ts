@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
 import { getChannelStats } from '@/lib/youtube'
+import { getAuthUserId } from '@/lib/supabase-server'
 
 // GET /api/channels — list channels
 // ?blowing_up=true → channels where latest snapshot is_blowing_up=true, with snapshot+viral video
 export async function GET(req: NextRequest) {
+  const userId = await getAuthUserId()
+  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
   const { searchParams } = req.nextUrl
 
   if (searchParams.get('blowing_up') === 'true') {
@@ -12,6 +16,7 @@ export async function GET(req: NextRequest) {
     const { data: snaps, error: snapError } = await supabaseAdmin
       .from('channel_snapshots')
       .select('channel_id, subscriber_count, blow_up_score, sub_growth_rate, snapshot_at')
+      .eq('user_id', userId)
       .eq('is_blowing_up', true)
       .order('snapshot_at', { ascending: false })
       .limit(200)
@@ -31,6 +36,7 @@ export async function GET(req: NextRequest) {
       .from('channels')
       .select('*')
       .in('channel_id', channelIds)
+      .eq('user_id', userId)
       .eq('is_active', true)
 
     if (chError) return NextResponse.json({ error: chError.message }, { status: 500 })
@@ -42,6 +48,7 @@ export async function GET(req: NextRequest) {
           .from('videos')
           .select('video_id, title, performance_ratio')
           .eq('channel_id', ch.channel_id)
+          .eq('user_id', userId)
           .eq('performance_tier', 'VIRAL')
           .order('performance_ratio', { ascending: false })
           .limit(1)
@@ -64,6 +71,7 @@ export async function GET(req: NextRequest) {
   const { data, error } = await supabaseAdmin
     .from('channels')
     .select('*')
+    .eq('user_id', userId)
     .order('last_synced_at', { ascending: false })
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
@@ -72,6 +80,9 @@ export async function GET(req: NextRequest) {
 
 // POST /api/channels — add channel by YouTube URL, @handle, or channel ID
 export async function POST(req: NextRequest) {
+  const userId = await getAuthUserId()
+  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
   let body: { url_or_id?: string }
   try {
     body = await req.json()
@@ -101,11 +112,12 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  // Check if already actively tracked
+  // Check if already actively tracked by this user
   const { data: existing } = await supabaseAdmin
     .from('channels')
     .select('channel_id, is_active')
     .eq('channel_id', channelId)
+    .eq('user_id', userId)
     .single()
 
   if (existing?.is_active) {
@@ -132,6 +144,7 @@ export async function POST(req: NextRequest) {
     .upsert(
       {
         channel_id: channelId,
+        user_id: userId,
         channel_name: stats.channelName,
         handle: stats.handle,
         thumbnail_url: stats.thumbnailUrl,
@@ -140,7 +153,7 @@ export async function POST(req: NextRequest) {
         is_active: true,
         added_at: new Date().toISOString(),
       },
-      { onConflict: 'channel_id' }
+      { onConflict: 'channel_id,user_id' }
     )
     .select()
     .single()
