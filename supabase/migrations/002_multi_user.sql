@@ -18,8 +18,20 @@ ALTER TABLE topic_snapshots  ADD COLUMN user_id UUID NOT NULL REFERENCES auth.us
 ALTER TABLE alerts_log       ADD COLUMN user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE;
 
 -- ── 3. Fix unique constraints (allow same YouTube channel for different users) ──
+
+-- Drop FK constraints that depend on channels(channel_id) unique index first
+ALTER TABLE videos            DROP CONSTRAINT IF EXISTS videos_channel_id_fkey;
+ALTER TABLE channel_snapshots DROP CONSTRAINT IF EXISTS channel_snapshots_channel_id_fkey;
+
+-- Now safe to drop and recreate channels unique constraint
 ALTER TABLE channels  DROP CONSTRAINT IF EXISTS channels_channel_id_key;
 ALTER TABLE channels  ADD  CONSTRAINT channels_channel_id_user_id_key UNIQUE (channel_id, user_id);
+
+-- Recreate the FK constraints
+ALTER TABLE videos            ADD CONSTRAINT videos_channel_id_fkey
+  FOREIGN KEY (channel_id) REFERENCES channels(channel_id) ON DELETE CASCADE;
+ALTER TABLE channel_snapshots ADD CONSTRAINT channel_snapshots_channel_id_fkey
+  FOREIGN KEY (channel_id) REFERENCES channels(channel_id) ON DELETE CASCADE;
 
 ALTER TABLE videos    DROP CONSTRAINT IF EXISTS videos_video_id_key;
 ALTER TABLE videos    ADD  CONSTRAINT videos_video_id_user_id_key UNIQUE (video_id, user_id);
