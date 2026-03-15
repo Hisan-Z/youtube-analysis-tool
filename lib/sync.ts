@@ -22,7 +22,7 @@ export interface SyncResult {
   steps?: Record<string, string>
 }
 
-export async function runFullSync(): Promise<SyncResult> {
+export async function runFullSync(userId: string): Promise<SyncResult> {
   const args = loadArgs()
   const webhookUrl = process.env.DISCORD_WEBHOOK_URL ?? ''
   const steps: Record<string, string> = {}
@@ -30,25 +30,25 @@ export async function runFullSync(): Promise<SyncResult> {
   console.log('[sync] Starting full sync...')
 
   try {
-    await syncAllChannels(args)
+    await syncAllChannels(userId, args)
     steps.syncAllChannels = 'ok'
 
-    await scoreAllVideos(args)
+    await scoreAllVideos(userId, args)
     steps.scoreAllVideos = 'ok'
 
-    await extractAndStoreTopics(args)
+    await extractAndStoreTopics(userId, args)
     steps.extractAndStoreTopics = 'ok'
 
-    await aggregateTopics(args)
+    await aggregateTopics(userId, args)
     steps.aggregateTopics = 'ok'
 
-    await detectChannelBlowUps(args)
+    await detectChannelBlowUps(userId, args)
     steps.detectChannelBlowUps = 'ok'
 
-    await sendChannelAlerts(args, webhookUrl)
+    await sendChannelAlerts(userId, args, webhookUrl)
     steps.sendChannelAlerts = 'ok'
 
-    await sendTopicAlerts(args, webhookUrl)
+    await sendTopicAlerts(userId, args, webhookUrl)
     steps.sendTopicAlerts = 'ok'
 
     console.log('[sync] Full sync complete.')
@@ -62,13 +62,14 @@ export async function runFullSync(): Promise<SyncResult> {
 
 // ─── Step 1: Fetch YouTube data and upsert channels + videos ────────────────
 
-async function syncAllChannels(args: ReturnType<typeof loadArgs>): Promise<void> {
+async function syncAllChannels(userId: string, args: ReturnType<typeof loadArgs>): Promise<void> {
   console.log('[sync] 1/7 Syncing channels...')
 
   const { data: channels } = await supabaseAdmin
     .from('channels')
     .select('channel_id, uploads_playlist_id')
     .eq('is_active', true)
+    .eq('user_id', userId)
 
   if (!channels?.length) {
     console.log('[sync] No active channels.')
@@ -83,6 +84,7 @@ async function syncAllChannels(args: ReturnType<typeof loadArgs>): Promise<void>
           .from('channels')
           .update({ is_active: false })
           .eq('channel_id', ch.channel_id)
+          .eq('user_id', userId)
         continue
       }
 
@@ -96,6 +98,7 @@ async function syncAllChannels(args: ReturnType<typeof loadArgs>): Promise<void>
       for (const v of videoDetails) {
         await supabaseAdmin.from('videos').upsert(
           {
+            user_id: userId,
             channel_id: ch.channel_id,
             video_id: v.videoId,
             title: v.title,
@@ -106,12 +109,13 @@ async function syncAllChannels(args: ReturnType<typeof loadArgs>): Promise<void>
             duration_seconds: v.durationSeconds,
             thumbnail_url: v.thumbnailUrl,
           },
-          { onConflict: 'video_id' }
+          { onConflict: 'video_id,user_id' }
         )
       }
 
       // Store channel snapshot for blow-up detection
       await supabaseAdmin.from('channel_snapshots').insert({
+        user_id: userId,
         channel_id: ch.channel_id,
         subscriber_count: stats.subscriberCount,
         total_view_count: stats.totalViewCount,
@@ -130,6 +134,7 @@ async function syncAllChannels(args: ReturnType<typeof loadArgs>): Promise<void>
           last_synced_at: new Date().toISOString(),
         })
         .eq('channel_id', ch.channel_id)
+        .eq('user_id', userId)
     } catch (err) {
       console.error(`[sync] Channel ${ch.channel_id} failed:`, err)
     }
@@ -138,13 +143,14 @@ async function syncAllChannels(args: ReturnType<typeof loadArgs>): Promise<void>
 
 // ─── Step 2: Score all videos (ratios, tiers, engagement, upload frequency) ─
 
-async function scoreAllVideos(args: ReturnType<typeof loadArgs>): Promise<void> {
+async function scoreAllVideos(userId: string, args: ReturnType<typeof loadArgs>): Promise<void> {
   console.log('[sync] 2/7 Scoring videos...')
 
   const { data: channels } = await supabaseAdmin
     .from('channels')
     .select('channel_id')
     .eq('is_active', true)
+    .eq('user_id', userId)
 
   if (!channels?.length) return
 
@@ -153,6 +159,7 @@ async function scoreAllVideos(args: ReturnType<typeof loadArgs>): Promise<void> 
       .from('videos')
       .select('video_id, view_count, like_count, comment_count, published_at')
       .eq('channel_id', ch.channel_id)
+      .eq('user_id', userId)
       .order('published_at', { ascending: false })
       .limit(args.sync.videos_per_channel * 2)
 
@@ -166,6 +173,7 @@ async function scoreAllVideos(args: ReturnType<typeof loadArgs>): Promise<void> 
         .from('channels')
         .update({ avg_views_per_video: null, upload_status: 'GOING_QUIET' })
         .eq('channel_id', ch.channel_id)
+        .eq('user_id', userId)
       continue
     }
 
@@ -184,6 +192,7 @@ async function scoreAllVideos(args: ReturnType<typeof loadArgs>): Promise<void> 
         is_active: status !== 'DEAD',
       })
       .eq('channel_id', ch.channel_id)
+      .eq('user_id', userId)
 
     // Score each video
     for (const v of videos) {
@@ -204,13 +213,14 @@ async function scoreAllVideos(args: ReturnType<typeof loadArgs>): Promise<void> 
           engagement_tier: engTier,
         })
         .eq('video_id', v.video_id)
+        .eq('user_id', userId)
     }
   }
 }
 
 // ─── Step 3: Extract topics via Claude for unprocessed videos ─────────────
 
-async function extractAndStoreTopics(args: ReturnType<typeof loadArgs>): Promise<void> {
+async function extractAndStoreTopics(userId: string, args: ReturnType<typeof loadArgs>): Promise<void> {
   console.log('[sync] 3/7 Extracting topics...')
 
   const { data: unprocessed } = await supabaseAdmin
@@ -218,6 +228,7 @@ async function extractAndStoreTopics(args: ReturnType<typeof loadArgs>): Promise
     .select('video_id, title')
     .is('topics_extracted_at', null)
     .not('title', 'is', null)
+    .eq('user_id', userId)
 
   if (!unprocessed?.length) {
     console.log('[sync] No videos need topic extraction.')
@@ -233,7 +244,7 @@ async function extractAndStoreTopics(args: ReturnType<typeof loadArgs>): Promise
       unprocessed.map((v) => ({ video_id: v.video_id, title: v.title! })),
       args
     )
-    await upsertTopics(results, synonymMap)
+    await upsertTopics(results, synonymMap, userId)
   } catch (err) {
     // Log but don't fail the sync — videos stay with topics_extracted_at=NULL for retry
     console.error('[sync] Topic extraction failed (will retry next sync):', err)
@@ -242,14 +253,15 @@ async function extractAndStoreTopics(args: ReturnType<typeof loadArgs>): Promise
 
 // ─── Step 4: Aggregate topic_snapshots ────────────────────────────────────
 
-async function aggregateTopics(_args: ReturnType<typeof loadArgs>): Promise<void> {
+async function aggregateTopics(userId: string, _args: ReturnType<typeof loadArgs>): Promise<void> {
   console.log('[sync] 4/7 Aggregating topic snapshots...')
-  await aggregateTopicSnapshots(_args)
+  await aggregateTopicSnapshots(_args, userId)
 }
 
 // ─── Step 5: Detect channel blow-ups ─────────────────────────────────────
 
 async function detectChannelBlowUps(
+  userId: string,
   args: ReturnType<typeof loadArgs>
 ): Promise<void> {
   console.log('[sync] 5/7 Detecting channel blow-ups...')
@@ -258,6 +270,7 @@ async function detectChannelBlowUps(
     .from('channels')
     .select('channel_id, channel_name, handle, subscriber_count')
     .eq('is_active', true)
+    .eq('user_id', userId)
 
   if (!channels?.length) return
 
@@ -271,6 +284,7 @@ async function detectChannelBlowUps(
         .from('channel_snapshots')
         .select('id', { count: 'exact', head: true })
         .eq('channel_id', ch.channel_id)
+        .eq('user_id', userId)
 
       if ((count ?? 0) < args.blowup.min_snapshots_required) continue
 
@@ -279,6 +293,7 @@ async function detectChannelBlowUps(
         .from('channel_snapshots')
         .select('id, subscriber_count')
         .eq('channel_id', ch.channel_id)
+        .eq('user_id', userId)
         .lte('snapshot_at', prevSnapshotCutoff)
         .order('snapshot_at', { ascending: false })
         .limit(1)
@@ -291,6 +306,7 @@ async function detectChannelBlowUps(
         .from('channel_snapshots')
         .select('id, subscriber_count')
         .eq('channel_id', ch.channel_id)
+        .eq('user_id', userId)
         .order('snapshot_at', { ascending: false })
         .limit(1)
 
@@ -309,6 +325,7 @@ async function detectChannelBlowUps(
         .from('videos')
         .select('video_id, performance_ratio, published_at, view_count')
         .eq('channel_id', ch.channel_id)
+        .eq('user_id', userId)
         .order('published_at', { ascending: false })
         .limit(5)
 
@@ -335,6 +352,7 @@ async function detectChannelBlowUps(
           sub_growth_rate: subGrowth,
         })
         .eq('id', currSnap.id)
+        .eq('user_id', userId)
     } catch (err) {
       console.error(`[sync] Blow-up detection failed for ${ch.channel_id}:`, err)
     }
@@ -344,6 +362,7 @@ async function detectChannelBlowUps(
 // ─── Step 6: Send channel blow-up Discord alerts ─────────────────────────
 
 async function sendChannelAlerts(
+  userId: string,
   args: ReturnType<typeof loadArgs>,
   webhookUrl: string
 ): Promise<void> {
@@ -354,6 +373,7 @@ async function sendChannelAlerts(
     .from('channel_snapshots')
     .select('channel_id, subscriber_count, blow_up_score, sub_growth_rate')
     .eq('is_blowing_up', true)
+    .eq('user_id', userId)
     .order('snapshot_at', { ascending: false })
 
   if (!blowingUp?.length) return
@@ -369,7 +389,8 @@ async function sendChannelAlerts(
         snap.channel_id,
         null,
         'blowing_up',
-        args.blowup.alert_dedup_hours
+        args.blowup.alert_dedup_hours,
+        userId
       ))
       if (!noRecentAlert) continue
 
@@ -377,6 +398,7 @@ async function sendChannelAlerts(
         .from('channels')
         .select('channel_name, handle, subscriber_count')
         .eq('channel_id', snap.channel_id)
+        .eq('user_id', userId)
         .single()
 
       if (!ch) continue
@@ -386,6 +408,7 @@ async function sendChannelAlerts(
         .from('videos')
         .select('title, performance_ratio')
         .eq('channel_id', snap.channel_id)
+        .eq('user_id', userId)
         .eq('performance_tier', 'VIRAL')
         .order('performance_ratio', { ascending: false })
         .limit(1)
@@ -410,7 +433,8 @@ async function sendChannelAlerts(
           performanceRatio: viralVideo.performance_ratio ?? 0,
           blowUpScore: snap.blow_up_score ?? 0,
         },
-        webhookUrl
+        webhookUrl,
+        userId
       )
     } catch (err) {
       console.error(`[sync] Channel alert failed for ${snap.channel_id}:`, err)
@@ -421,6 +445,7 @@ async function sendChannelAlerts(
 // ─── Step 7: Send topic trending Discord alerts ──────────────────────────
 
 async function sendTopicAlerts(
+  userId: string,
   args: ReturnType<typeof loadArgs>,
   webhookUrl: string
 ): Promise<void> {
@@ -431,6 +456,7 @@ async function sendTopicAlerts(
     .from('topic_snapshots')
     .select('topic_id, channel_count, avg_performance_ratio, top_video_id, topic_score')
     .eq('is_trending', true)
+    .eq('user_id', userId)
     .order('topic_score', { ascending: false })
     .limit(args.dashboard.max_trending_topics_shown)
 
@@ -448,6 +474,7 @@ async function sendTopicAlerts(
         .from('topic_snapshots')
         .select('id', { count: 'exact', head: true })
         .eq('topic_id', snap.topic_id)
+        .eq('user_id', userId)
 
       if ((count ?? 0) < args.topics.min_snapshots_for_alert) continue
 
@@ -455,7 +482,8 @@ async function sendTopicAlerts(
         null,
         snap.topic_id,
         'topic_trending',
-        args.topics.alert_dedup_hours
+        args.topics.alert_dedup_hours,
+        userId
       ))
       if (!noRecentAlert) continue
 
@@ -463,6 +491,7 @@ async function sendTopicAlerts(
         .from('topics')
         .select('topic_name')
         .eq('id', snap.topic_id)
+        .eq('user_id', userId)
         .single()
 
       if (!topic) continue
@@ -476,6 +505,7 @@ async function sendTopicAlerts(
           .from('videos')
           .select('title, performance_ratio, channel_id')
           .eq('video_id', snap.top_video_id)
+          .eq('user_id', userId)
           .single()
 
         if (topVideo) {
@@ -486,6 +516,7 @@ async function sendTopicAlerts(
             .from('channels')
             .select('channel_name')
             .eq('channel_id', topVideo.channel_id)
+            .eq('user_id', userId)
             .single()
 
           topChannelName = topCh?.channel_name ?? 'Unknown'
@@ -497,6 +528,7 @@ async function sendTopicAlerts(
         .from('video_topics')
         .select('video_id')
         .eq('topic_id', snap.topic_id)
+        .eq('user_id', userId)
         .limit(20)
 
       const handles: string[] = []
@@ -506,6 +538,7 @@ async function sendTopicAlerts(
           .from('videos')
           .select('channel_id')
           .in('video_id', videoIds)
+          .eq('user_id', userId)
 
         if (vids?.length) {
           const channelIds = Array.from(new Set(vids.map((v) => v.channel_id)))
@@ -513,6 +546,7 @@ async function sendTopicAlerts(
             .from('channels')
             .select('handle')
             .in('channel_id', channelIds)
+            .eq('user_id', userId)
             .not('handle', 'is', null)
             .limit(10)
 
@@ -534,7 +568,8 @@ async function sendTopicAlerts(
           topicScore: snap.topic_score ?? 0,
           handles,
         },
-        webhookUrl
+        webhookUrl,
+        userId
       )
     } catch (err) {
       console.error(`[sync] Topic alert failed for ${snap.topic_id}:`, err)

@@ -27,7 +27,8 @@ export interface TopicTrendingPayload {
 export async function sendChannelBlowUpAlert(
   channelId: string,
   payload: ChannelBlowUpPayload,
-  webhookUrl: string
+  webhookUrl: string,
+  userId: string
 ): Promise<void> {
   const message = [
     `🚀 CHANNEL BLOWING UP`,
@@ -47,13 +48,15 @@ export async function sendChannelBlowUpAlert(
     channel_id: channelId,
     alert_type: 'blowing_up',
     payload: payload as unknown as Record<string, unknown>,
+    user_id: userId,
   })
 }
 
 export async function sendTopicTrendingAlert(
   topicId: string,
   payload: TopicTrendingPayload,
-  webhookUrl: string
+  webhookUrl: string,
+  userId: string
 ): Promise<void> {
   const handleList = payload.handles
     .slice(0, 5)
@@ -79,6 +82,7 @@ export async function sendTopicTrendingAlert(
     topic_id: topicId,
     alert_type: 'topic_trending',
     payload: payload as unknown as Record<string, unknown>,
+    user_id: userId,
   })
 }
 
@@ -99,7 +103,8 @@ export async function hasRecentAlert(
   channelId: string | null,
   topicId: string | null,
   alertType: 'blowing_up' | 'topic_trending',
-  dedupHours: number
+  dedupHours: number,
+  userId: string
 ): Promise<boolean> {
   const cutoff = new Date(Date.now() - dedupHours * 60 * 60 * 1000).toISOString()
 
@@ -107,6 +112,7 @@ export async function hasRecentAlert(
     .from('alerts_log')
     .select('id')
     .eq('alert_type', alertType)
+    .eq('user_id', userId)
     .gte('triggered_at', cutoff)
     .limit(1)
 

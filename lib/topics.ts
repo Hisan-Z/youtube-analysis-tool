@@ -44,7 +44,8 @@ export function normalizeTopic(raw: string, synonymMap: SynonymMap): string {
 
 export async function upsertTopics(
   extracted: VideoTopicResult[],
-  synonymMap: SynonymMap
+  synonymMap: SynonymMap,
+  userId: string
 ): Promise<void> {
   for (const { video_id, topics } of extracted) {
     const normalized = topics
@@ -57,6 +58,7 @@ export async function upsertTopics(
         .from('videos')
         .update({ extracted_topics: [], topics_extracted_at: new Date().toISOString() })
         .eq('video_id', video_id)
+        .eq('user_id', userId)
       continue
     }
 
@@ -65,8 +67,8 @@ export async function upsertTopics(
       const { data: topic, error: topicError } = await supabaseAdmin
         .from('topics')
         .upsert(
-          { topic_name: topicName, last_seen_at: new Date().toISOString() },
-          { onConflict: 'topic_name' }
+          { topic_name: topicName, last_seen_at: new Date().toISOString(), user_id: userId },
+          { onConflict: 'topic_name,user_id' }
         )
         .select('id')
         .single()
@@ -79,7 +81,10 @@ export async function upsertTopics(
       // Insert video_topic link, ignore if already exists
       await supabaseAdmin
         .from('video_topics')
-        .upsert({ video_id, topic_id: topic.id }, { onConflict: 'video_id,topic_id' })
+        .upsert(
+          { video_id, topic_id: topic.id, user_id: userId },
+          { onConflict: 'video_id,topic_id,user_id' }
+        )
     }
 
     // Mark video as extracted
@@ -90,10 +95,11 @@ export async function upsertTopics(
         topics_extracted_at: new Date().toISOString(),
       })
       .eq('video_id', video_id)
+      .eq('user_id', userId)
   }
 }
 
-export async function aggregateTopicSnapshots(args: TrackerArgs): Promise<void> {
+export async function aggregateTopicSnapshots(args: TrackerArgs, userId: string): Promise<void> {
   const windowStart = new Date(
     Date.now() - args.topics.rolling_window_days * 24 * 60 * 60 * 1000
   )
@@ -102,6 +108,7 @@ export async function aggregateTopicSnapshots(args: TrackerArgs): Promise<void> 
   const { data: allTopics } = await supabaseAdmin
     .from('topics')
     .select('id, topic_name')
+    .eq('user_id', userId)
 
   if (!allTopics?.length) return
 
@@ -111,6 +118,7 @@ export async function aggregateTopicSnapshots(args: TrackerArgs): Promise<void> 
       .from('video_topics')
       .select('video_id')
       .eq('topic_id', topic.id)
+      .eq('user_id', userId)
 
     if (!vtRows?.length) continue
 
@@ -121,6 +129,7 @@ export async function aggregateTopicSnapshots(args: TrackerArgs): Promise<void> 
       .from('videos')
       .select('video_id, channel_id, view_count, performance_ratio, published_at')
       .in('video_id', videoIds)
+      .eq('user_id', userId)
       .gte('published_at', windowStart.toISOString())
 
     if (!videos?.length) continue
@@ -142,6 +151,7 @@ export async function aggregateTopicSnapshots(args: TrackerArgs): Promise<void> 
 
     await supabaseAdmin.from('topic_snapshots').insert({
       topic_id: topic.id,
+      user_id: userId,
       window_start: windowStart.toISOString(),
       window_end: windowEnd.toISOString(),
       channel_count: channelIds.length,
