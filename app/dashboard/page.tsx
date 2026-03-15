@@ -8,6 +8,7 @@ import { ChannelTable, type ChannelRow } from '@/components/ChannelTable'
 import { StatsBar } from '@/components/StatsBar'
 import { BlowingUpBanner } from '@/components/BlowingUpBanner'
 import { useRouter } from 'next/navigation'
+import { createBrowserClient } from '@supabase/ssr'
 
 type Tab = 'blowingup' | 'trending' | 'outperforming' | 'recent' | 'channels'
 
@@ -21,6 +22,16 @@ const TABS: { id: Tab; label: string }[] = [
 
 export default function DashboardPage() {
   const router = useRouter()
+  const supabase = createBrowserClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+  )
+
+  async function handleSignOut() {
+    await supabase.auth.signOut()
+    router.push('/login')
+  }
+
   const [activeTab, setActiveTab] = useState<Tab>('blowingup')
   const [syncing, setSyncing] = useState(false)
   const [syncMsg, setSyncMsg] = useState('')
@@ -125,6 +136,12 @@ export default function DashboardPage() {
           </div>
           <div className="flex items-center gap-3">
             {syncMsg && <span className="text-sm text-slate-300">{syncMsg}</span>}
+            <button
+              onClick={handleSignOut}
+              className="px-3 py-2 text-slate-400 hover:text-slate-200 text-sm transition-colors"
+            >
+              Sign Out
+            </button>
             <button
               onClick={handleSync}
               disabled={syncing}
