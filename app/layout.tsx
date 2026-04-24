@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'VibeCoding Tracker',
-  description: 'YouTube niche intelligence dashboard — Vibe Coding channel monitor',
+  title: 'IRAVAA Analytics',
+  description: 'YouTube niche intelligence dashboard — IRAVAA channel analytics',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

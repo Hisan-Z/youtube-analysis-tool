@@ -9,7 +9,7 @@ import type { TrackerArgs } from '@/types'
 type SynonymMap = Map<string, string>
 
 export function loadSynonymMap(): SynonymMap {
-  const filePath = path.join(process.cwd(), 'context', 'niche_keywords.md')
+  const filePath = path.join(/*turbopackIgnore: true*/ process.cwd(), 'context', 'niche_keywords.md')
 
   if (!fs.existsSync(filePath)) {
     console.warn('[topics] context/niche_keywords.md not found — skipping synonym normalization')

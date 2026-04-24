@@ -19,7 +19,7 @@ export async function extractTopics(
   if (!apiKey) throw new Error('GEMINI_API_KEY not set')
 
   // Load prompt template from GOTCHA layer
-  const promptPath = path.join(process.cwd(), args.claude.hardprompt_file)
+  const promptPath = path.join(/*turbopackIgnore: true*/ process.cwd(), args.claude.hardprompt_file)
   if (!fs.existsSync(promptPath)) {
     throw new Error(`hardprompts/topic_extraction.md not found at: ${promptPath}`)
   }

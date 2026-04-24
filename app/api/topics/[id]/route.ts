@@ -4,9 +4,9 @@ import { supabaseAdmin } from '@/lib/supabase'
 // GET /api/topics/[id] — topic detail + all videos tagged with this topic
 export async function GET(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = params
+  const { id } = await params
 
   // Fetch topic
   const { data: topic, error: topicError } = await supabaseAdmin

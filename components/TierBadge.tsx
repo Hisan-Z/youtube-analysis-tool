@@ -3,7 +3,7 @@ type Tier = 'VIRAL' | 'HOT' | 'ABOVE_AVG' | 'NORMAL' | string
 const STYLES: Record<string, string> = {
   VIRAL: 'bg-red-600 text-white',
   HOT: 'bg-orange-500 text-white',
-  ABOVE_AVG: 'bg-blue-600 text-white',
+  ABOVE_AVG: 'bg-amber-600 text-white',
   NORMAL: 'bg-slate-600 text-slate-300',
 }
 
@@ -29,7 +29,7 @@ type EngTier = 'HIGH' | 'GOOD' | 'LOW' | 'DEAD' | string
 
 const ENG_STYLES: Record<string, string> = {
   HIGH: 'text-green-400',
-  GOOD: 'text-blue-400',
+  GOOD: 'text-orange-400',
   LOW: 'text-yellow-500',
   DEAD: 'text-slate-500',
 }

@@ -1,6 +1,6 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { RefreshCw, Home } from 'lucide-react'
 import { VideoCard, type VideoCardData } from '@/components/VideoCard'
 import { ChannelCard, type ChannelBlowUpData } from '@/components/ChannelCard'
 import { TopicCard, type TopicCardData } from '@/components/TopicCard'
@@ -94,6 +94,13 @@ export default function DashboardPage() {
     if (activeTab === 'outperforming') fetchTab('outperforming')
   }, [outperformingDays])
 
+  // Auto-refresh Recent Uploads every 5 minutes so stale (>24h) videos disappear
+  useEffect(() => {
+    if (activeTab !== 'recent') return
+    const interval = setInterval(() => fetchTab('recent'), 5 * 60 * 1000)
+    return () => clearInterval(interval)
+  }, [activeTab, fetchTab])
+
   async function handleSync() {
     setSyncing(true)
     setSyncMsg('')
@@ -126,28 +133,40 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100">
+    <div className="min-h-screen bg-[#0C0A08] text-[#F5EDD8]">
       {/* Header */}
-      <div className="border-b border-slate-800 px-6 py-4">
+      <div className="border-b border-[#2A1F14] px-6 py-4">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-bold text-white">VibeCoding Tracker</h1>
-            <p className="text-xs text-slate-500 mt-0.5">YouTube niche intelligence dashboard</p>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => router.push('/')}
+              className="flex items-center gap-1.5 text-[#7A5C3A] hover:text-orange-300 transition-colors"
+              title="Home"
+            >
+              <Home size={16} />
+            </button>
+            <div className="h-4 w-px bg-[#2A1F14]" />
+            <img src="/logo.png" alt="IRAVAA" className="w-7 h-7 rounded-full object-cover ring-1 ring-orange-500/30" />
+            <div>
+              <h1 className="text-lg font-bold text-white tracking-wide">IRAVAA Analytics</h1>
+              <p className="text-xs text-[#7A5C3A] mt-0.5">YouTube Tracker</p>
+            </div>
           </div>
           <div className="flex items-center gap-3">
-            {syncMsg && <span className="text-sm text-slate-300">{syncMsg}</span>}
+            {syncMsg && <span className="text-sm text-[#A87B50]">{syncMsg}</span>}
             <button
               onClick={handleSignOut}
-              className="px-3 py-2 text-slate-400 hover:text-slate-200 text-sm transition-colors"
+              className="px-3 py-2 text-[#7A5C3A] hover:text-orange-300 text-sm transition-colors"
             >
               Sign Out
             </button>
             <button
               onClick={handleSync}
               disabled={syncing}
-              className="flex items-center gap-2 px-4 py-2 bg-slate-700 hover:bg-slate-600
-                text-slate-200 rounded-lg text-sm font-medium transition-colors
-                disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex items-center gap-2 px-4 py-2 bg-orange-600 hover:bg-orange-500
+                text-white rounded-lg text-sm font-medium transition-colors
+                disabled:opacity-50 disabled:cursor-not-allowed
+                shadow-[0_0_15px_rgba(249,115,22,0.25)]"
             >
               <RefreshCw size={14} className={syncing ? 'animate-spin' : ''} />
               {syncing ? 'Syncing…' : 'Sync Now'}
@@ -160,7 +179,7 @@ export default function DashboardPage() {
       <StatsBar />
 
       {/* Tabs */}
-      <div className="border-b border-slate-800 px-6">
+      <div className="border-b border-[#2A1F14] px-6">
         <div className="max-w-7xl mx-auto flex gap-1">
           {TABS.map((tab) => (
             <button
@@ -168,8 +187,8 @@ export default function DashboardPage() {
               onClick={() => setActiveTab(tab.id)}
               className={`px-4 py-3 text-sm font-medium transition-colors border-b-2 -mb-px
                 ${activeTab === tab.id
-                  ? 'border-blue-500 text-white'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
+                  ? 'border-orange-500 text-white'
+                  : 'border-transparent text-[#7A5C3A] hover:text-[#C9864A]'
                 }`}
             >
               {tab.label}
@@ -181,7 +200,7 @@ export default function DashboardPage() {
       {/* Tab content */}
       <div className="max-w-7xl mx-auto px-6 py-6">
         {loading && (
-          <p className="text-slate-500 text-sm mb-4">Loading…</p>
+          <p className="text-[#7A5C3A] text-sm mb-4">Loading…</p>
         )}
 
         {/* ── Blowing Up ── */}
@@ -190,12 +209,12 @@ export default function DashboardPage() {
             <BlowingUpBanner count={blowingUp.length} />
             <h2 className="text-lg font-semibold mb-4">
               Channels Blowing Up
-              <span className="ml-2 text-sm text-slate-500 font-normal">
+              <span className="ml-2 text-sm text-[#7A5C3A] font-normal">
                 — ranked by blow-up score
               </span>
             </h2>
             {!loading && blowingUp.length === 0 && (
-              <p className="text-slate-500 text-sm">
+              <p className="text-[#7A5C3A] text-sm">
                 No channels currently blowing up. Run a sync to check.
               </p>
             )}
@@ -212,12 +231,12 @@ export default function DashboardPage() {
           <div>
             <h2 className="text-lg font-semibold mb-4">
               Trending Topics
-              <span className="ml-2 text-sm text-slate-500 font-normal">
+              <span className="ml-2 text-sm text-[#7A5C3A] font-normal">
                 — ranked by topic score
               </span>
             </h2>
             {!loading && trending.length === 0 && (
-              <p className="text-slate-500 text-sm">
+              <p className="text-[#7A5C3A] text-sm">
                 No trending topics yet. Topics appear after topics are extracted and scored.
               </p>
             )}
@@ -239,7 +258,7 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
               <h2 className="text-lg font-semibold">
                 Outperforming Videos
-                <span className="ml-2 text-sm text-slate-500 font-normal">
+                <span className="ml-2 text-sm text-[#7A5C3A] font-normal">
                   — VIRAL → HOT → ABOVE AVG, sorted by ratio
                 </span>
               </h2>
@@ -250,8 +269,8 @@ export default function DashboardPage() {
                     onClick={() => setOutperformingDays(d)}
                     className={`px-3 py-1 rounded-md transition-colors ${
                       outperformingDays === d
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
+                        ? 'bg-orange-600 text-white'
+                        : 'bg-[#1A1208] text-[#A87B50] hover:bg-[#2A1F14] border border-[#3D2A18]'
                     }`}
                   >
                     {d ? `${d}d` : 'All time'}
@@ -260,7 +279,7 @@ export default function DashboardPage() {
               </div>
             </div>
             {!loading && outperforming.length === 0 && (
-              <p className="text-slate-500 text-sm">
+              <p className="text-[#7A5C3A] text-sm">
                 No scored videos yet. Run a sync first.
               </p>
             )}
@@ -277,12 +296,12 @@ export default function DashboardPage() {
           <div>
             <h2 className="text-lg font-semibold mb-4">
               Recent Uploads
-              <span className="ml-2 text-sm text-slate-500 font-normal">
+              <span className="ml-2 text-sm text-[#7A5C3A] font-normal">
                 — last 24h, newest first
               </span>
             </h2>
             {!loading && recent.length === 0 && (
-              <p className="text-slate-500 text-sm">
+              <p className="text-[#7A5C3A] text-sm">
                 No uploads in the last 24h. Run a sync to check.
               </p>
             )}
@@ -305,7 +324,7 @@ export default function DashboardPage() {
           <div>
             <h2 className="text-lg font-semibold mb-4">
               Channel Manager
-              <span className="ml-2 text-sm text-slate-500 font-normal">
+              <span className="ml-2 text-sm text-[#7A5C3A] font-normal">
                 — {channels.filter((c) => c.is_active).length} active channels
               </span>
             </h2>

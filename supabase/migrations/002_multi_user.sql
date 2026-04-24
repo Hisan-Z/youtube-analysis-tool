@@ -27,11 +27,15 @@ ALTER TABLE channel_snapshots DROP CONSTRAINT IF EXISTS channel_snapshots_channe
 ALTER TABLE channels  DROP CONSTRAINT IF EXISTS channels_channel_id_key;
 ALTER TABLE channels  ADD  CONSTRAINT channels_channel_id_user_id_key UNIQUE (channel_id, user_id);
 
--- Recreate the FK constraints
+-- Recreate the FK constraints as composite (channel_id, user_id) since unique key is now composite
 ALTER TABLE videos            ADD CONSTRAINT videos_channel_id_fkey
-  FOREIGN KEY (channel_id) REFERENCES channels(channel_id) ON DELETE CASCADE;
+  FOREIGN KEY (channel_id, user_id) REFERENCES channels(channel_id, user_id) ON DELETE CASCADE;
 ALTER TABLE channel_snapshots ADD CONSTRAINT channel_snapshots_channel_id_fkey
-  FOREIGN KEY (channel_id) REFERENCES channels(channel_id) ON DELETE CASCADE;
+  FOREIGN KEY (channel_id, user_id) REFERENCES channels(channel_id, user_id) ON DELETE CASCADE;
+
+-- Drop FKs that depend on videos(video_id) and topics(topic_name) before altering their unique keys
+ALTER TABLE video_topics DROP CONSTRAINT IF EXISTS video_topics_video_id_fkey;
+ALTER TABLE video_topics DROP CONSTRAINT IF EXISTS video_topics_topic_id_fkey;
 
 ALTER TABLE videos    DROP CONSTRAINT IF EXISTS videos_video_id_key;
 ALTER TABLE videos    ADD  CONSTRAINT videos_video_id_user_id_key UNIQUE (video_id, user_id);
@@ -41,6 +45,12 @@ ALTER TABLE topics    ADD  CONSTRAINT topics_topic_name_user_id_key UNIQUE (topi
 
 ALTER TABLE video_topics DROP CONSTRAINT IF EXISTS video_topics_video_id_topic_id_key;
 ALTER TABLE video_topics ADD  CONSTRAINT video_topics_video_id_topic_id_user_id_key UNIQUE (video_id, topic_id, user_id);
+
+-- Recreate video_topics FKs as composite
+ALTER TABLE video_topics ADD CONSTRAINT video_topics_video_id_fkey
+  FOREIGN KEY (video_id, user_id) REFERENCES videos(video_id, user_id) ON DELETE CASCADE;
+ALTER TABLE video_topics ADD CONSTRAINT video_topics_topic_id_fkey
+  FOREIGN KEY (topic_id) REFERENCES topics(id) ON DELETE CASCADE;
 
 -- ── 4. Enable RLS on all tables ──────────────────────────────────────────
 ALTER TABLE channels          ENABLE ROW LEVEL SECURITY;

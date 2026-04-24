@@ -5,12 +5,12 @@ import { getAuthUserId } from '@/lib/supabase-server'
 // DELETE /api/channels/[id] — soft-delete channel (preserves history)
 export async function DELETE(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const userId = await getAuthUserId()
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { id } = params
+  const { id } = await params
 
   const { error } = await supabaseAdmin
     .from('channels')
